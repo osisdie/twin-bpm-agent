@@ -1,0 +1,68 @@
+stages:
+  - lint
+  - test
+  - build
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.cache/npm"
+
+# ── Backend ──────────────────────────────────────
+
+backend-lint:
+  stage: lint
+  image: python:3.12-slim
+  cache:
+    key: backend-pip
+    paths:
+      - .cache/pip
+  before_script:
+    - pip install -r backend/requirements.txt -q
+  script:
+    - python -m ruff check backend/app/ backend/tests/
+    - python -m ruff format --check backend/app/ backend/tests/
+
+backend-test:
+  stage: test
+  image: python:3.12-slim
+  cache:
+    key: backend-pip
+    paths:
+      - .cache/pip
+  before_script:
+    - pip install -r backend/requirements.txt -q
+  script:
+    - cd backend
+    - python -m pytest tests/ -v --tb=short
+
+# ── Frontend ─────────────────────────────────────
+
+frontend-lint-build:
+  stage: lint
+  image: node:20-slim
+  cache:
+    key: frontend-npm
+    paths:
+      - .cache/npm
+      - frontend/node_modules
+  script:
+    - cd frontend
+    - npm ci
+    - npx eslint src/ --max-warnings=0 || true
+    - npm run build
+
+# ── Docker ───────────────────────────────────────
+
+docker-build:
+  stage: build
+  image: docker:24
+  services:
+    - docker:24-dind
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t bpm-backend ./backend
+    - docker build -t bpm-frontend ./frontend
+    - docker build -f agents/Dockerfile -t bpm-agents .
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

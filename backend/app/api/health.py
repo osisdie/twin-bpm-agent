@@ -1,9 +1,10 @@
 """Health check and metrics endpoints."""
+
 import time
 from datetime import datetime
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import text, select, func
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -30,6 +31,7 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     # Redis
     try:
         import redis.asyncio as aioredis
+
         t0 = time.monotonic()
         r = aioredis.from_url(settings.REDIS_URL)
         await r.ping()
@@ -41,12 +43,16 @@ async def health_check(db: AsyncSession = Depends(get_db)):
 
     # Pipeline summary
     try:
-        running = (await db.execute(
-            select(func.count(PipelineRun.id)).where(PipelineRun.status == "running")
-        )).scalar() or 0
-        failed_recent = (await db.execute(
-            select(func.count(PipelineRun.id)).where(PipelineRun.status == "failed")
-        )).scalar() or 0
+        running = (
+            await db.execute(
+                select(func.count(PipelineRun.id)).where(PipelineRun.status == "running")
+            )
+        ).scalar() or 0
+        failed_recent = (
+            await db.execute(
+                select(func.count(PipelineRun.id)).where(PipelineRun.status == "failed")
+            )
+        ).scalar() or 0
         checks["pipelines"] = {
             "status": "healthy",
             "running": running,
@@ -55,9 +61,9 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     except Exception as e:
         checks["pipelines"] = {"status": "unknown", "error": str(e)}
 
-    overall = "healthy" if all(
-        c.get("status") == "healthy" for c in checks.values()
-    ) else "degraded"
+    overall = (
+        "healthy" if all(c.get("status") == "healthy" for c in checks.values()) else "degraded"
+    )
 
     return {
         "status": overall,

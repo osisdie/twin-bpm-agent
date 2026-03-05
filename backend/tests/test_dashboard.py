@@ -1,4 +1,5 @@
 """Tests for dashboard and catalog endpoints."""
+
 from httpx import AsyncClient
 
 

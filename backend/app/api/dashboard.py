@@ -1,16 +1,24 @@
 """Dashboard & monitoring endpoints."""
+
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.entities import (
-    Product, Customer, Order, Channel, Employee, Inventory,
-    DataQualityReport, PipelineRun, QuarantineRecord
+    Channel,
+    Customer,
+    DataQualityReport,
+    Employee,
+    Inventory,
+    Order,
+    PipelineRun,
+    Product,
+    QuarantineRecord,
 )
-from app.schemas.entities import DashboardStats, DataQualityOut, PipelineRunOut, CatalogEntry
+from app.schemas.entities import CatalogEntry, DashboardStats, DataQualityOut, PipelineRunOut
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
@@ -24,25 +32,32 @@ async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
     total_channels = (await db.execute(select(func.count(Channel.id)))).scalar() or 0
     total_employees = (await db.execute(select(func.count(Employee.id)))).scalar() or 0
     total_inventory = (await db.execute(select(func.count(Inventory.id)))).scalar() or 0
-    total_revenue = (await db.execute(select(func.coalesce(func.sum(Order.total_amount), 0)))).scalar() or 0
+    total_revenue = (
+        await db.execute(select(func.coalesce(func.sum(Order.total_amount), 0)))
+    ).scalar() or 0
 
     # Average quality score
     avg_q = await db.execute(
-        select(func.avg(
-            (DataQualityReport.completeness_score + DataQualityReport.accuracy_score + DataQualityReport.freshness_score) / 3
-        ))
+        select(
+            func.avg(
+                (
+                    DataQualityReport.completeness_score
+                    + DataQualityReport.accuracy_score
+                    + DataQualityReport.freshness_score
+                )
+                / 3
+            )
+        )
     )
     avg_quality = avg_q.scalar() or 0
 
     # Active pipelines
-    active_count = (await db.execute(
-        select(func.count(PipelineRun.id)).where(PipelineRun.status == "running")
-    )).scalar() or 0
+    active_count = (
+        await db.execute(select(func.count(PipelineRun.id)).where(PipelineRun.status == "running"))
+    ).scalar() or 0
 
     # Recent pipeline runs
-    recent = await db.execute(
-        select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(10)
-    )
+    recent = await db.execute(select(PipelineRun).order_by(PipelineRun.started_at.desc()).limit(10))
     recent_runs = [PipelineRunOut.model_validate(r) for r in recent.scalars().all()]
 
     # Quality by entity
@@ -74,9 +89,7 @@ async def get_quality_report(db: AsyncSession = Depends(get_db)):
     )
     reports = [DataQualityOut.model_validate(r) for r in result.scalars().all()]
 
-    quarantine_count = (await db.execute(
-        select(func.count(QuarantineRecord.id))
-    )).scalar() or 0
+    quarantine_count = (await db.execute(select(func.count(QuarantineRecord.id)))).scalar() or 0
 
     return {
         "reports": reports,
@@ -147,12 +160,14 @@ async def catalog_search(
                 else:
                     freshness = f"{delta.days}d ago"
 
-        results.append(CatalogEntry(
-            entity_type=etype,
-            record_count=count,
-            source_systems=meta.get("source_systems", []),
-            freshness=freshness,
-            owner=meta.get("owner", "unknown"),
-        ).model_dump())
+        results.append(
+            CatalogEntry(
+                entity_type=etype,
+                record_count=count,
+                source_systems=meta.get("source_systems", []),
+                freshness=freshness,
+                owner=meta.get("owner", "unknown"),
+            ).model_dump()
+        )
 
     return results

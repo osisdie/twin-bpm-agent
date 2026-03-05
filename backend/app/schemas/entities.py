@@ -1,4 +1,5 @@
 """Pydantic schemas for API request/response serialization."""
+
 from datetime import datetime
 from uuid import UUID
 

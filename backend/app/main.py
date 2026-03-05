@@ -2,15 +2,16 @@
 TwinBPM Governance Platform — API Gateway
 Medallion Architecture: Bronze → Silver → Gold
 """
+
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from prometheus_client import make_asgi_app
 
+from app.api import dashboard, entities, health, workflows
 from app.core.config import settings
-from app.core.database import engine, Base
-from app.api import entities, dashboard, health, workflows
+from app.core.database import Base, engine
 
 
 @asynccontextmanager

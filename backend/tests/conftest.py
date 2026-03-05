@@ -1,4 +1,5 @@
 """Shared fixtures for backend tests."""
+
 import asyncio
 from collections.abc import AsyncGenerator
 

@@ -1,21 +1,38 @@
 """Entity API endpoints — the 'front door' of the TwinBPM."""
+
 import random
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, HTTPException
-from sqlalchemy import select, func
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
 from app.models.entities import (
-    Product, Customer, Order, OrderItem, Channel, Employee, Inventory, DataLineage
+    Channel,
+    Customer,
+    DataLineage,
+    Employee,
+    Inventory,
+    Order,
+    OrderItem,
+    Product,
 )
 from app.schemas.entities import (
-    ProductOut, CustomerOut, OrderOut, OrderDetailOut, ChannelOut,
-    EmployeeOut, InventoryOut, EntityGraph, GraphNode, GraphEdge,
-    LineageOut, PaginatedResponse, FeatureVector
+    ChannelOut,
+    CustomerOut,
+    EmployeeOut,
+    EntityGraph,
+    FeatureVector,
+    GraphEdge,
+    GraphNode,
+    InventoryOut,
+    LineageOut,
+    OrderOut,
+    PaginatedResponse,
+    ProductOut,
 )
 
 router = APIRouter(prefix="/api/v1", tags=["entities"])
@@ -100,60 +117,159 @@ async def get_entity_graph(
     edges: list[GraphEdge] = []
 
     if entity_type == "customer":
-        customer = (await db.execute(select(Customer).where(Customer.id == entity_id))).scalar_one_or_none()
+        customer = (
+            await db.execute(select(Customer).where(Customer.id == entity_id))
+        ).scalar_one_or_none()
         if not customer:
             raise HTTPException(404, "Customer not found")
 
-        nodes.append(GraphNode(id=str(customer.id), type="customer", label=customer.name, properties={"segment": customer.segment, "region": customer.region}))
+        nodes.append(
+            GraphNode(
+                id=str(customer.id),
+                type="customer",
+                label=customer.name,
+                properties={"segment": customer.segment, "region": customer.region},
+            )
+        )
 
-        orders = (await db.execute(
-            select(Order).where(Order.customer_id == entity_id).options(selectinload(Order.items).selectinload(OrderItem.product))
-        )).scalars().all()
+        orders = (
+            (
+                await db.execute(
+                    select(Order)
+                    .where(Order.customer_id == entity_id)
+                    .options(selectinload(Order.items).selectinload(OrderItem.product))
+                )
+            )
+            .scalars()
+            .all()
+        )
 
         product_ids_seen = set()
         for order in orders:
-            nodes.append(GraphNode(id=str(order.id), type="order", label=order.order_number, properties={"status": order.order_status, "amount": order.total_amount}))
-            edges.append(GraphEdge(source=str(customer.id), target=str(order.id), relation="places"))
+            nodes.append(
+                GraphNode(
+                    id=str(order.id),
+                    type="order",
+                    label=order.order_number,
+                    properties={"status": order.order_status, "amount": order.total_amount},
+                )
+            )
+            edges.append(
+                GraphEdge(source=str(customer.id), target=str(order.id), relation="places")
+            )
 
             if order.channel_id:
-                channel = (await db.execute(select(Channel).where(Channel.id == order.channel_id))).scalar_one_or_none()
+                channel = (
+                    await db.execute(select(Channel).where(Channel.id == order.channel_id))
+                ).scalar_one_or_none()
                 if channel and str(channel.id) not in [n.id for n in nodes]:
-                    nodes.append(GraphNode(id=str(channel.id), type="channel", label=channel.name, properties={"type": channel.channel_type}))
+                    nodes.append(
+                        GraphNode(
+                            id=str(channel.id),
+                            type="channel",
+                            label=channel.name,
+                            properties={"type": channel.channel_type},
+                        )
+                    )
                 if channel:
-                    edges.append(GraphEdge(source=str(order.id), target=str(channel.id), relation="via"))
+                    edges.append(
+                        GraphEdge(source=str(order.id), target=str(channel.id), relation="via")
+                    )
 
             for item in order.items:
                 if item.product_id not in product_ids_seen:
                     product_ids_seen.add(item.product_id)
-                    nodes.append(GraphNode(id=str(item.product_id), type="product", label=item.product.name, properties={"sku": item.product.sku, "price": item.product.price}))
-                edges.append(GraphEdge(source=str(order.id), target=str(item.product_id), relation="contains"))
+                    nodes.append(
+                        GraphNode(
+                            id=str(item.product_id),
+                            type="product",
+                            label=item.product.name,
+                            properties={"sku": item.product.sku, "price": item.product.price},
+                        )
+                    )
+                edges.append(
+                    GraphEdge(
+                        source=str(order.id), target=str(item.product_id), relation="contains"
+                    )
+                )
 
     elif entity_type == "product":
-        product = (await db.execute(select(Product).where(Product.id == entity_id))).scalar_one_or_none()
+        product = (
+            await db.execute(select(Product).where(Product.id == entity_id))
+        ).scalar_one_or_none()
         if not product:
             raise HTTPException(404, "Product not found")
 
-        nodes.append(GraphNode(id=str(product.id), type="product", label=product.name, properties={"sku": product.sku, "category": product.category}))
+        nodes.append(
+            GraphNode(
+                id=str(product.id),
+                type="product",
+                label=product.name,
+                properties={"sku": product.sku, "category": product.category},
+            )
+        )
 
         # Inventory
-        invs = (await db.execute(select(Inventory).where(Inventory.product_id == entity_id))).scalars().all()
+        invs = (
+            (await db.execute(select(Inventory).where(Inventory.product_id == entity_id)))
+            .scalars()
+            .all()
+        )
         for inv in invs:
-            nodes.append(GraphNode(id=str(inv.id), type="inventory", label=f"{inv.warehouse}", properties={"qty": inv.quantity_on_hand}))
+            nodes.append(
+                GraphNode(
+                    id=str(inv.id),
+                    type="inventory",
+                    label=f"{inv.warehouse}",
+                    properties={"qty": inv.quantity_on_hand},
+                )
+            )
             edges.append(GraphEdge(source=str(inv.id), target=str(product.id), relation="stocks"))
 
         # Orders containing this product
-        items = (await db.execute(
-            select(OrderItem).where(OrderItem.product_id == entity_id).options(selectinload(OrderItem.order).selectinload(Order.customer))
-        )).scalars().all()
+        items = (
+            (
+                await db.execute(
+                    select(OrderItem)
+                    .where(OrderItem.product_id == entity_id)
+                    .options(selectinload(OrderItem.order).selectinload(Order.customer))
+                )
+            )
+            .scalars()
+            .all()
+        )
         order_ids_seen = set()
         for item in items[:10]:  # limit
             if item.order_id not in order_ids_seen:
                 order_ids_seen.add(item.order_id)
-                nodes.append(GraphNode(id=str(item.order.id), type="order", label=item.order.order_number, properties={"status": item.order.order_status}))
-                edges.append(GraphEdge(source=str(item.order.id), target=str(product.id), relation="contains"))
+                nodes.append(
+                    GraphNode(
+                        id=str(item.order.id),
+                        type="order",
+                        label=item.order.order_number,
+                        properties={"status": item.order.order_status},
+                    )
+                )
+                edges.append(
+                    GraphEdge(
+                        source=str(item.order.id), target=str(product.id), relation="contains"
+                    )
+                )
                 if item.order.customer and str(item.order.customer.id) not in [n.id for n in nodes]:
-                    nodes.append(GraphNode(id=str(item.order.customer.id), type="customer", label=item.order.customer.name))
-                    edges.append(GraphEdge(source=str(item.order.customer.id), target=str(item.order.id), relation="places"))
+                    nodes.append(
+                        GraphNode(
+                            id=str(item.order.customer.id),
+                            type="customer",
+                            label=item.order.customer.name,
+                        )
+                    )
+                    edges.append(
+                        GraphEdge(
+                            source=str(item.order.customer.id),
+                            target=str(item.order.id),
+                            relation="places",
+                        )
+                    )
     else:
         raise HTTPException(400, f"Graph not yet supported for {entity_type}")
 
@@ -223,19 +339,25 @@ async def get_feature_vector(
     or category/price features for products, plus an embedding placeholder.
     """
     # Try customer
-    customer = (await db.execute(
-        select(Customer).where(Customer.id == entity_id)
-    )).scalar_one_or_none()
+    customer = (
+        await db.execute(select(Customer).where(Customer.id == entity_id))
+    ).scalar_one_or_none()
     if customer:
-        order_count = (await db.execute(
-            select(func.count(Order.id)).where(Order.customer_id == entity_id)
-        )).scalar() or 0
-        total_spend = (await db.execute(
-            select(func.coalesce(func.sum(Order.total_amount), 0)).where(Order.customer_id == entity_id)
-        )).scalar() or 0
-        latest_order = (await db.execute(
-            select(func.max(Order.ordered_at)).where(Order.customer_id == entity_id)
-        )).scalar()
+        order_count = (
+            await db.execute(select(func.count(Order.id)).where(Order.customer_id == entity_id))
+        ).scalar() or 0
+        total_spend = (
+            await db.execute(
+                select(func.coalesce(func.sum(Order.total_amount), 0)).where(
+                    Order.customer_id == entity_id
+                )
+            )
+        ).scalar() or 0
+        latest_order = (
+            await db.execute(
+                select(func.max(Order.ordered_at)).where(Order.customer_id == entity_id)
+            )
+        ).scalar()
         recency_days = (datetime.utcnow() - latest_order).days if latest_order else 999
 
         return FeatureVector(
@@ -253,16 +375,22 @@ async def get_feature_vector(
         )
 
     # Try product
-    product = (await db.execute(
-        select(Product).where(Product.id == entity_id)
-    )).scalar_one_or_none()
+    product = (
+        await db.execute(select(Product).where(Product.id == entity_id))
+    ).scalar_one_or_none()
     if product:
-        order_item_count = (await db.execute(
-            select(func.count(OrderItem.id)).where(OrderItem.product_id == entity_id)
-        )).scalar() or 0
-        total_qty_sold = (await db.execute(
-            select(func.coalesce(func.sum(OrderItem.quantity), 0)).where(OrderItem.product_id == entity_id)
-        )).scalar() or 0
+        order_item_count = (
+            await db.execute(
+                select(func.count(OrderItem.id)).where(OrderItem.product_id == entity_id)
+            )
+        ).scalar() or 0
+        total_qty_sold = (
+            await db.execute(
+                select(func.coalesce(func.sum(OrderItem.quantity), 0)).where(
+                    OrderItem.product_id == entity_id
+                )
+            )
+        ).scalar() or 0
 
         return FeatureVector(
             entity_id=entity_id,

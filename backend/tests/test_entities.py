@@ -1,4 +1,5 @@
 """Tests for entity CRUD endpoints."""
+
 from httpx import AsyncClient
 
 

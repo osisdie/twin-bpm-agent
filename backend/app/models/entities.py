@@ -3,17 +3,15 @@ Unified Entity Models — Gold Layer
 Maps to the TwinBPM TwinBPM entity graph:
 Product, Customer, Order, Channel, Employee, Inventory
 """
+
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (
-    String, Float, Integer, DateTime, ForeignKey, Text, JSON, Enum as SAEnum, Table, Column, func
-)
+from sqlalchemy import JSON, Column, DateTime, Float, ForeignKey, Integer, String, Table, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-
 
 # ── Association Table: Channel ↔ Product (many-to-many) ──
 channel_products = Table(
@@ -38,11 +36,15 @@ class Product(Base):
     source_system: Mapped[str] = mapped_column(String(50), default="ERP")
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
     inventories: Mapped[list["Inventory"]] = relationship(back_populates="product")
-    channels: Mapped[list["Channel"]] = relationship(secondary=channel_products, back_populates="products")
+    channels: Mapped[list["Channel"]] = relationship(
+        secondary=channel_products, back_populates="products"
+    )
 
 
 # ── Customer Entity ──
@@ -61,7 +63,9 @@ class Customer(Base):
     ltv: Mapped[float | None] = mapped_column(Float, nullable=True)  # Lifetime Value
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     orders: Mapped[list["Order"]] = relationship(back_populates="customer")
 
@@ -75,15 +79,21 @@ class Channel(Base):
     name: Mapped[str] = mapped_column(String(200))
     channel_type: Mapped[str] = mapped_column(String(50))  # Distributor, Online, Retail
     region: Mapped[str] = mapped_column(String(100))
-    manager_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("employees.id"), nullable=True)
+    manager_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("employees.id"), nullable=True
+    )
     source_system: Mapped[str] = mapped_column(String(50), default="CRM")
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     manager: Mapped["Employee | None"] = relationship(back_populates="channels")
     orders: Mapped[list["Order"]] = relationship(back_populates="channel")
-    products: Mapped[list["Product"]] = relationship(secondary=channel_products, back_populates="channels")
+    products: Mapped[list["Product"]] = relationship(
+        secondary=channel_products, back_populates="channels"
+    )
 
 
 # ── Employee Entity ──
@@ -99,7 +109,9 @@ class Employee(Base):
     source_system: Mapped[str] = mapped_column(String(50), default="HRIS")
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     channels: Mapped[list["Channel"]] = relationship(back_populates="manager")
 
@@ -111,14 +123,20 @@ class Order(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     order_number: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("customers.id"))
-    channel_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("channels.id"), nullable=True)
+    channel_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("channels.id"), nullable=True
+    )
     total_amount: Mapped[float] = mapped_column(Float)
     currency: Mapped[str] = mapped_column(String(10), default="USD")
-    order_status: Mapped[str] = mapped_column(String(30))  # pending, confirmed, shipped, delivered, cancelled
+    order_status: Mapped[str] = mapped_column(
+        String(30)
+    )  # pending, confirmed, shipped, delivered, cancelled
     source_system: Mapped[str] = mapped_column(String(50), default="ERP")
     ordered_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     customer: Mapped["Customer"] = relationship(back_populates="orders")
     channel: Mapped["Channel | None"] = relationship(back_populates="orders")
@@ -151,7 +169,9 @@ class Inventory(Base):
     quantity_in_transit: Mapped[int] = mapped_column(Integer, default=0)
     reorder_point: Mapped[int] = mapped_column(Integer, default=0)
     source_system: Mapped[str] = mapped_column(String(50), default="ERP")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
 
     product: Mapped["Product"] = relationship(back_populates="inventories")
 
@@ -219,7 +239,9 @@ class SilverRecord(Base):
     __tablename__ = "silver_records"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    bronze_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("bronze_records.id"))
+    bronze_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("bronze_records.id")
+    )
     entity_type: Mapped[str] = mapped_column(String(50))
     cleaned_payload: Mapped[dict] = mapped_column(JSON)
     validation_status: Mapped[str] = mapped_column(String(20))  # valid, warning, failed
