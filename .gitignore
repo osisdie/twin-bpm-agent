@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+htmlcov/
+test.db
+
+# Node
+node_modules/
+dist/
+
+# Docker volumes
+pgdata/
+promdata/
+grafanadata/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Claude Code
+.claude/settings.local.json
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+firebase-debug.log
+
+# Playwright MCP
+.playwright-mcp/
